@@ -49,20 +49,45 @@ _EXPECTED_CLUSTER_CONTEXT: dict[str, str] | None = None
 _ACCESS_PROMPT_LOCK = threading.Lock()
 _ACCESS_PAUSED_SECONDS = 0.0
 _ACCESS_FAILURE_MARKERS = (
-    "unauthorized", "authentication required", "you must be logged in",
+    "unauthorized",
+    "authentication required",
+    "you must be logged in",
     "server has asked for the client to provide credentials",
-    "access token is invalid", "access token has expired", "invalid bearer token",
-    "unable to connect to the server", "connection refused", "connection reset",
-    "no such host", "dial tcp", "i/o timeout", "tls handshake timeout",
-    "context deadline exceeded", "client.timeout exceeded", "request canceled",
-    "server misbehaving", "unexpected eof",
+    "access token is invalid",
+    "access token has expired",
+    "invalid bearer token",
+    "unable to connect to the server",
+    "connection refused",
+    "connection reset",
+    "no such host",
+    "dial tcp",
+    "i/o timeout",
+    "tls handshake timeout",
+    "context deadline exceeded",
+    "client.timeout exceeded",
+    "request canceled",
+    "server misbehaving",
+    "unexpected eof",
 )
 _AUTH_FAILURE_MARKERS = (
-    "unauthorized", "authentication required", "you must be logged in",
+    "unauthorized",
+    "authentication required",
+    "you must be logged in",
     "server has asked for the client to provide credentials",
-    "access token is invalid", "access token has expired", "invalid bearer token",
+    "access token is invalid",
+    "access token has expired",
+    "invalid bearer token",
 )
-_READ_ONLY_OC_VERBS = {"get", "logs", "describe", "explain", "wait", "whoami", "version", "api-resources"}
+_READ_ONLY_OC_VERBS = {
+    "get",
+    "logs",
+    "describe",
+    "explain",
+    "wait",
+    "whoami",
+    "version",
+    "api-resources",
+}
 
 
 def set_expected_cluster_context(context: dict[str, str] | None) -> None:
@@ -78,25 +103,50 @@ def access_pause_total() -> float:
 
 def _cluster_access_probe() -> tuple[bool, str]:
     """Check both the active identity and a small authenticated API read."""
-    api = subprocess.run(["oc", "get", "namespace", "default", "-o", "name"], check=False,
-                         capture_output=True, text=True, timeout=10)
+    api = subprocess.run(
+        ["oc", "get", "namespace", "default", "-o", "name"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     if api.returncode:
         detail = (api.stderr or api.stdout or "API probe failed").strip()
         return False, detail.splitlines()[-1][:300]
-    identity = subprocess.run(["oc", "whoami"], check=False, capture_output=True, text=True, timeout=10)
-    server = subprocess.run(["oc", "whoami", "--show-server"], check=False,
-                            capture_output=True, text=True, timeout=10)
+    identity = subprocess.run(
+        ["oc", "whoami"], check=False, capture_output=True, text=True, timeout=10
+    )
+    server = subprocess.run(
+        ["oc", "whoami", "--show-server"],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=10,
+    )
     if identity.returncode or server.returncode:
-        detail = (identity.stderr or server.stderr or identity.stdout or server.stdout or "identity probe failed").strip()
+        detail = (
+            identity.stderr
+            or server.stderr
+            or identity.stdout
+            or server.stdout
+            or "identity probe failed"
+        ).strip()
         return False, detail.splitlines()[-1][:300]
 
     actual = {"user": identity.stdout.strip(), "server": server.stdout.strip()}
     expected = _EXPECTED_CLUSTER_CONTEXT or {}
-    mismatches = [key for key in ("user", "server") if expected.get(key) and actual[key] != expected[key]]
+    mismatches = [
+        key
+        for key in ("user", "server")
+        if expected.get(key) and actual[key] != expected[key]
+    ]
     if mismatches:
         expected_text = ", ".join(f"{key}={expected[key]}" for key in mismatches)
         actual_text = ", ".join(f"{key}={actual[key]}" for key in mismatches)
-        return False, f"active oc context differs from the saved plan ({actual_text}; expected {expected_text})"
+        return (
+            False,
+            f"active oc context differs from the saved plan ({actual_text}; expected {expected_text})",
+        )
     return True, ""
 
 
@@ -114,7 +164,10 @@ def ensure_cluster_access(*, failure: str = "") -> None:
             if available:
                 if not first_probe:
                     _ACCESS_PAUSED_SECONDS += time.monotonic() - pause_started
-                    print("Cluster access restored; continuing the current operation.", flush=True)
+                    print(
+                        "Cluster access restored; continuing the current operation.",
+                        flush=True,
+                    )
                 return
 
             if first_probe:
@@ -124,13 +177,19 @@ def ensure_cluster_access(*, failure: str = "") -> None:
                     "The current operation is paused. In another terminal, run `oc login` against the same API server "
                     "with the same cluster-admin identity, then press Enter here. Safe reads are retried; an uncertain "
                     "write is not replayed.\n"
-                    "Press Ctrl+C to stop this invocation. After restoring access, rerun the same command; if uninstall "
+                    "Press Ctrl+C to stop this invocation. After restoring access, rerun the same "
+                    "command; if uninstall "
                     "has started, continue with `resume` and the same saved plan.",
-                    file=sys.stderr, flush=True,
+                    file=sys.stderr,
+                    flush=True,
                 )
                 first_probe = False
             else:
-                print(f"Cluster access is still unavailable: {detail}", file=sys.stderr, flush=True)
+                print(
+                    f"Cluster access is still unavailable: {detail}",
+                    file=sys.stderr,
+                    flush=True,
+                )
             if not sys.stdin.isatty():
                 raise UninstallError(
                     "Cluster API access is unavailable in non-interactive mode. Log in with `oc login` and rerun "
@@ -169,8 +228,14 @@ def _is_auth_failure(detail: str) -> bool:
     return any(marker in lowered for marker in _AUTH_FAILURE_MARKERS)
 
 
-def oc_run(command: list[str], *, check: bool = False, capture_output: bool = True,
-           text: bool = True, timeout: int = 60) -> subprocess.CompletedProcess[str]:
+def oc_run(
+    command: list[str],
+    *,
+    check: bool = False,
+    capture_output: bool = True,
+    text: bool = True,
+    timeout: int = 60,
+) -> subprocess.CompletedProcess[str]:
     """Run an oc command and recover safely from expired credentials or lost API access."""
     if not command or command[0] != "oc":
         raise UninstallError("oc_run accepts only oc commands")
@@ -180,7 +245,13 @@ def oc_run(command: list[str], *, check: bool = False, capture_output: bool = Tr
     while attempts < 3:
         attempts += 1
         try:
-            result = subprocess.run(command, check=False, capture_output=capture_output, text=text, timeout=timeout)
+            result = subprocess.run(
+                command,
+                check=False,
+                capture_output=capture_output,
+                text=text,
+                timeout=timeout,
+            )
         except subprocess.TimeoutExpired as exc:
             ensure_cluster_access(failure=f"checking `{shlex.join(command[:3])}`")
             if not read_only:
@@ -190,15 +261,23 @@ def oc_run(command: list[str], *, check: bool = False, capture_output: bool = Tr
                 ) from exc
             continue
         except OSError as exc:
-            raise UninstallError(f"Could not run {shlex.join(command[:2])}: {exc}") from exc
+            raise UninstallError(
+                f"Could not run {shlex.join(command[:2])}: {exc}"
+            ) from exc
 
         if not result.returncode:
             return result
         detail = (result.stderr or result.stdout).strip()
         if not _is_access_failure(detail):
             if check:
-                summary = detail.splitlines()[-1][:300] if detail else f"exit {result.returncode}"
-                raise UninstallError(f"Command failed ({shlex.join(command[:3])}): {summary}")
+                summary = (
+                    detail.splitlines()[-1][:300]
+                    if detail
+                    else f"exit {result.returncode}"
+                )
+                raise UninstallError(
+                    f"Command failed ({shlex.join(command[:3])}): {summary}"
+                )
             return result
 
         ensure_cluster_access(failure=f"running `{shlex.join(command[:3])}`")
@@ -253,9 +332,18 @@ def oc_template(args: list[str], *, allow_missing: bool = False) -> str:
     if result.returncode:
         message = result.stderr.strip()
         lower = message.lower()
-        if allow_missing and any(x in lower for x in ("not found", "doesn't have a resource type", "could not find the requested resource")):
+        if allow_missing and any(
+            x in lower
+            for x in (
+                "not found",
+                "doesn't have a resource type",
+                "could not find the requested resource",
+            )
+        ):
             return ""
-        raise UninstallError("oc metadata query failed; check API access and resource kind")
+        raise UninstallError(
+            "oc metadata query failed; check API access and resource kind"
+        )
     return result.stdout
 
 
@@ -265,8 +353,18 @@ def metadata_rows(output: str) -> list[dict[str, str]]:
         fields = line.split("\t")
         if len(fields) != 10 or fields[0].startswith("<"):
             continue
-        keys = ("name", "uid", "created", "instance", "trackingId", "syncOptions",
-                "finalizers", "managedBy", "certificateBundle", "sourceAnnotation")
+        keys = (
+            "name",
+            "uid",
+            "created",
+            "instance",
+            "trackingId",
+            "syncOptions",
+            "finalizers",
+            "managedBy",
+            "certificateBundle",
+            "sourceAnnotation",
+        )
         rows.append({k: "" if v == "<no value>" else v for k, v in zip(keys, fields)})
     return rows
 
@@ -309,25 +407,45 @@ def load_yaml(text: str, source_file: str) -> dict[str, Any]:
     try:
         value = yaml.safe_load(text) or {}
     except Exception as exc:  # YAML parser errors vary by PyYAML version.
-        raise UninstallError(f"Could not parse source YAML {source_file}: {exc}") from exc
+        raise UninstallError(
+            f"Could not parse source YAML {source_file}: {exc}"
+        ) from exc
     if not isinstance(value, dict):
         raise UninstallError(f"Expected a YAML mapping in {source_file}")
     return value
 
 
-def source_yaml(repo: str, revision: str, files: list[str]) -> tuple[dict[str, Any], dict[str, str]]:
+def source_yaml(
+    repo: str, revision: str, files: list[str]
+) -> tuple[dict[str, Any], dict[str, str]]:
     """Fetch only the deployed commit; return merged values and file hashes."""
     with tempfile.TemporaryDirectory(prefix="ztvp-uninstall-") as temp:
         run(["git", "init", "--quiet", temp])
         run(["git", "-C", temp, "remote", "add", "origin", repo])
         try:
-            run(["git", "-C", temp, "fetch", "--quiet", "--depth=1", "origin", revision], timeout=120)
+            run(
+                [
+                    "git",
+                    "-C",
+                    temp,
+                    "fetch",
+                    "--quiet",
+                    "--depth=1",
+                    "origin",
+                    revision,
+                ],
+                timeout=120,
+            )
             run(["git", "-C", temp, "checkout", "--quiet", "--detach", "FETCH_HEAD"])
         except UninstallError as exc:
-            raise UninstallError("Could not fetch the deployed Pattern Git revision; check repository access") from exc
+            raise UninstallError(
+                "Could not fetch the deployed Pattern Git revision; check repository access"
+            ) from exc
         fetched = run(["git", "-C", temp, "rev-parse", "HEAD"]).strip()
         if fetched != revision:
-            raise UninstallError(f"Fetched Git revision {fetched} differs from deployed revision {revision}")
+            raise UninstallError(
+                f"Fetched Git revision {fetched} differs from deployed revision {revision}"
+            )
 
         merged: dict[str, Any] = {}
         hashes: dict[str, str] = {}
@@ -346,12 +464,16 @@ def source_yaml(repo: str, revision: str, files: list[str]) -> tuple[dict[str, A
         return merged, hashes
 
 
-def parse_source_configuration(root: dict[str, Any], repo: str, revision: str) -> dict[str, Any]:
+def parse_source_configuration(
+    root: dict[str, Any], repo: str, revision: str
+) -> dict[str, Any]:
     sources = root.get("spec", {}).get("sources") or []
     pattern_source = next((s for s in sources if s.get("repoURL") == repo), None)
     chart_source = next((s for s in sources if s.get("chart") == "clustergroup"), None)
     if not pattern_source or not chart_source:
-        raise UninstallError("Root Application does not expose the expected Pattern and clustergroup sources")
+        raise UninstallError(
+            "Root Application does not expose the expected Pattern and clustergroup sources"
+        )
     helm = chart_source.get("helm", {})
     files = helm.get("valueFiles", [])
     merged, hashes = source_yaml(repo, revision, files)
@@ -363,18 +485,26 @@ def parse_source_configuration(root: dict[str, Any], repo: str, revision: str) -
         if config.get("enabled") is False or config.get("disabled") is True:
             continue
         name = config.get("name", key)
-        expected_apps.append({
-            "name": str(name),
-            "wave": config.get("annotations", {}).get("argocd.argoproj.io/sync-wave"),
-            "path": config.get("path", ""),
-        })
+        expected_apps.append(
+            {
+                "name": str(name),
+                "wave": config.get("annotations", {}).get(
+                    "argocd.argoproj.io/sync-wave"
+                ),
+                "path": config.get("path", ""),
+            }
+        )
 
     source_subscriptions = []
     for item in cluster_group.get("subscriptions", {}).values():
         if isinstance(item, dict) and item.get("name") and item.get("namespace"):
-            source_subscriptions.append({"name": str(item["name"]), "namespace": str(item["namespace"])})
+            source_subscriptions.append(
+                {"name": str(item["name"]), "namespace": str(item["namespace"])}
+            )
 
-    chart_values, chart_hashes = source_yaml(repo, revision, ["charts/ztvp-certificates/values.yaml"])
+    chart_values, chart_hashes = source_yaml(
+        repo, revision, ["charts/ztvp-certificates/values.yaml"]
+    )
     certificate_values = chart_values
     cert_app = app_configs.get("ztvp-certificates", {})
     overrides = cert_app.get("overrides", []) if isinstance(cert_app, dict) else []
@@ -384,14 +514,22 @@ def parse_source_configuration(root: dict[str, Any], repo: str, revision: str) -
 
     return {
         "expectedApps": sorted(expected_apps, key=lambda x: x["name"]),
-        "subscriptions": sorted(source_subscriptions, key=lambda x: (x["namespace"], x["name"])),
+        "subscriptions": sorted(
+            source_subscriptions, key=lambda x: (x["namespace"], x["name"])
+        ),
         "sourceFiles": hashes | chart_hashes,
         "trustNames": {
             "trustedBundle": certificate_values.get("configMapName", "ztvp-trusted-ca"),
-            "proxy": certificate_values.get("proxyCA", {}).get("configMapName", "ztvp-proxy-ca"),
-            "image": certificate_values.get("imagePullTrust", {}).get("configMapName", "ztvp-registry-cas"),
+            "proxy": certificate_values.get("proxyCA", {}).get(
+                "configMapName", "ztvp-proxy-ca"
+            ),
+            "image": certificate_values.get("imagePullTrust", {}).get(
+                "configMapName", "ztvp-registry-cas"
+            ),
         },
-        "distributionNamespaces": certificate_values.get("distribution", {}).get("targetNamespaces", []),
+        "distributionNamespaces": certificate_values.get("distribution", {}).get(
+            "targetNamespaces", []
+        ),
     }
 
 
@@ -422,7 +560,12 @@ def app_revision(app: dict[str, Any], repo: str, is_root: bool = False) -> str:
 
 
 def resource_ref(item: dict[str, Any]) -> tuple[str, str, str, str]:
-    return (item.get("group", ""), item.get("kind", ""), item.get("namespace", ""), item.get("name", ""))
+    return (
+        item.get("group", ""),
+        item.get("kind", ""),
+        item.get("namespace", ""),
+        item.get("name", ""),
+    )
 
 
 def is_protected_resource(item: dict[str, Any]) -> bool:
@@ -430,23 +573,33 @@ def is_protected_resource(item: dict[str, Any]) -> bool:
     return bool(
         item.get("protect")
         or (item.get("kind"), item.get("name")) in PROTECTED_SINGLETONS
-        or (item.get("kind") == "Namespace" and item.get("name") in PROTECTED_NAMESPACES)
-        or (item.get("kind"), item.get("namespace", ""), item.get("name", "")) in PROTECTED_RESOURCES
+        or (
+            item.get("kind") == "Namespace" and item.get("name") in PROTECTED_NAMESPACES
+        )
+        or (item.get("kind"), item.get("namespace", ""), item.get("name", ""))
+        in PROTECTED_RESOURCES
     )
 
 
-def query_tracked_refs(resources: list[dict[str, Any]], *, allow_missing: bool = False) -> dict[tuple[str, str, str, str], dict[str, str]]:
+def query_tracked_refs(
+    resources: list[dict[str, Any]], *, allow_missing: bool = False
+) -> dict[tuple[str, str, str, str], dict[str, str]]:
     refs = {resource_ref(x) for x in resources if x.get("kind") and x.get("name")}
     groups: dict[tuple[str, str, str], list[tuple[str, str, str, str]]] = {}
     for key in refs:
         groups.setdefault((key[0], key[1], key[2]), []).append(key)
     live: dict[tuple[str, str, str, str], dict[str, str]] = {}
-    def query_group(group: str, kind: str, namespace: str) -> tuple[list[tuple[str, str, str, str]], list[dict[str, str]]]:
+
+    def query_group(
+        group: str, kind: str, namespace: str
+    ) -> tuple[list[tuple[str, str, str, str]], list[dict[str, str]]]:
         resource_type = f"{kind}.{group}" if group else kind
         args = ["get", resource_type]
         if namespace:
             args += ["-n", namespace]
-        return groups[(group, kind, namespace)], metadata_rows(oc_template(args, allow_missing=allow_missing))
+        return groups[(group, kind, namespace)], metadata_rows(
+            oc_template(args, allow_missing=allow_missing)
+        )
 
     # These reads are independent. A small worker pool keeps a large Pattern
     # inventory responsive without overwhelming the API server.
@@ -464,8 +617,11 @@ def query_tracked_refs(resources: list[dict[str, Any]], *, allow_missing: bool =
 def all_inventory_resources(plan: dict[str, Any]) -> list[dict[str, Any]]:
     """Merge Argo-tracked and operator-created resource identities."""
     merged: dict[tuple[str, str, str, str], dict[str, Any]] = {}
-    collections = [plan.get("resources", []), plan.get("operatorResources", []),
-                   plan.get("execution", {}).get("recoveryResources", [])]
+    collections = [
+        plan.get("resources", []),
+        plan.get("operatorResources", []),
+        plan.get("execution", {}).get("recoveryResources", []),
+    ]
     for collection in collections:
         for item in collection:
             key = resource_ref(item)
@@ -488,16 +644,37 @@ def query_named_configmaps(names: list[str]) -> list[dict[str, str]]:
     wanted = set(n for n in names if n)
     if not wanted:
         return []
-    proc = oc_run(["oc", "get", "configmaps", "-A", "-o", "go-template=" + template],
-                          check=False, capture_output=True, text=True, timeout=120)
+    proc = oc_run(
+        ["oc", "get", "configmaps", "-A", "-o", "go-template=" + template],
+        check=False,
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
     if proc.returncode:
-        raise UninstallError("Could not query ConfigMap metadata; check cluster-admin API access")
+        raise UninstallError(
+            "Could not query ConfigMap metadata; check cluster-admin API access"
+        )
     result = []
     for line in proc.stdout.splitlines():
         f = line.split("\t")
         if len(f) == 7 and f[1] in wanted:
-            result.append(dict(zip(("namespace", "name", "uid", "created", "managedBy", "certificateBundle", "sourceAnnotation"),
-                                   ["" if x == "<no value>" else x for x in f])))
+            result.append(
+                dict(
+                    zip(
+                        (
+                            "namespace",
+                            "name",
+                            "uid",
+                            "created",
+                            "managedBy",
+                            "certificateBundle",
+                            "sourceAnnotation",
+                        ),
+                        ["" if x == "<no value>" else x for x in f],
+                    )
+                )
+            )
     return result
 
 
