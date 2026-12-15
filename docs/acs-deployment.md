@@ -1,166 +1,104 @@
-# Red Hat Advanced Cluster Security (RHACS/ACS) Deployment Workflow
+# Red Hat Advanced Cluster Security in ZTVP
 
-## Layered Zero Trust Validated Pattern
+ZTVP consumes the shared `acs` Helm chart through one Argo CD Application named `acs` in `vp-gitops`. The Application deploys Central, a local SecuredCluster, and the four ZTVP policies into `stackrox`. The RHACS Operator Subscription remains in `values-hub.yaml`.
 
-**Homepage:** <https://github.com/validatedpatterns/layered-zero-trust>
+ACS is enabled by default. To install ZTVP without its ACS component, set all three existing `disabled` flags in `values-hub.yaml` to `true` before installation:
 
-## Maintainers
+```yaml
+clusterGroup:
+  namespaces:
+    stackrox:
+      disabled: true
+  subscriptions:
+    rhacs-operator:
+      disabled: true
+  applications:
+    acs:
+      disabled: true
+```
 
-| Name | Email | URL |
-| ---- | ------ | --- |
-| Validated Patterns Team | <validatedpatterns@googlegroups.com> | |
+The cluster-group chart omits the ACS Application, RHACS Subscription, stackrox Namespace and its OperatorGroup. Other enabled ZTVP Applications remain present. Set all three flags to `false` to include ACS in a new installation.
 
-## Overview
+These flags select components for installation; they are not an ACS uninstall procedure. Existing ACS resources on a reused cluster need separate ownership-aware cleanup. The shared Keycloak realm and generated Vault inputs still contain predefined ACS identity settings, which do not require a running ACS service. RHACS Argo health scripts do not require RHACS custom resources to exist.
 
-The ACS deployment in the Layered Zero Trust pattern is implemented using:
+`overrides/values-acs.yaml` holds resource sizing, Secret references, Keycloak settings, and policy scopes. The Application overrides supply the cluster name, UI hostname, and OIDC issuer. The Application pins the `acs` chart to version `0.1.0` from `https://charts.validatedpatterns.io`. This version must be published before adopting this configuration.
 
-- **GitOps**: Argo CD manages the deployment lifecycle
-- **Helm Charts**: Two separate charts for Central and Secured Cluster
-- **Operator-based**: Uses Red Hat's RHACS Operator
-- **Vault Integration**: Secrets stored in HashiCorp Vault
-- **Keycloak SSO**: OIDC authentication (enabled by default)
+| Setting | Location |
+| --- | --- |
+| RHACS operator channel | `clusterGroup.subscriptions.rhacs-operator` in `values-hub.yaml` |
+| Chart source and version | `clusterGroup.applications.acs` in `values-hub.yaml` |
+| Component configuration | `overrides/values-acs.yaml` |
+| ACS administrator source | `values-secret.yaml.template` and the ACS override file |
+| Keycloak client and realm | `charts/rh-keycloak/values.yaml` |
+| Issuer certificate trust | ZTVP certificate configuration |
 
-## Architecture Components
+The Central CR remains `stackrox-central-services`. The SecuredCluster CR remains `stackrox-secured-cluster-services`. Existing policy names, Secret references, and effective resources are preserved. Current RHACS stores Central data through `central.db.persistence` and scanner data through `central.scannerV4.db.persistence`. The former `central.persistence` field is obsolete and did not control storage in RHACS 4.11. Inspect actual PVC names and sizes before changing storage settings.
 
-### 1. RHACS Operator
+| Wave within the ACS Application | Resources |
+| --- | --- |
+| 32 | Bootstrap configuration, ServiceAccount, and namespaced RBAC |
+| 36 | Optional ExternalSecrets |
+| 41 | Central |
+| 43 | Local cluster registration job |
+| 44 | OIDC reconciliation job |
+| 46 | SecuredCluster and ConsoleLink |
+| 51 | SecurityPolicy resources |
 
-- **Installed via**: OLM (Operator Lifecycle Manager)
-- **Namespace**: `openshift-operators`
-- **Channel**: `stable`
-- **Source**: `redhat-operators`
+The parent Application places ACS at wave 41. Component waves run within that Application. Bootstrap waits for authenticated Central availability and has finite deadlines. The operator must establish its CRDs before ACS resources can be created. The chart uses the supported `password` Secret input and operator-managed authentication processing, replacing the custom htpasswd job.
 
-### 2. ACS Central Services (`acs-central`)
+ZTVP uses one Argo CD instance, so `main.gitops.customHealthChecks` in `values-global.yaml` passes RHACS health checks to the patterns operator during bootstrap. The matching checks under `clusterGroup.argoCD.resourceHealthChecks` apply when the framework creates a separate cluster-group Argo CD instance. Both require deployed, available Central and SecuredCluster operands and policies accepted by Central. They report terminal operator failures as Degraded and prevent later waves inside the ACS Application from advancing on an unready operand. Re-run the bootstrap when changing `main.gitops` settings; ordinary chart synchronization does not configure the shared Argo CD instance.
 
-- **Purpose**: Central management console, Scanner V4, Policy engine
-- **Namespace**: `stackrox`
-- **Components**:
-  - Central (management console)
-  - Scanner V4 Indexer
-  - Scanner V4 Matcher
-  - PostgreSQL databases (Central DB, Scanner DB)
+Before the first sync, run the shared chart's `scripts/check_prerequisites.py --context YOUR_CONTEXT --namespace stackrox --policies`. RHACS 4.11.9 rejects Central/SecuredCluster resources when default `admin` or `edit` roles inherit write access to these APIs through OLM. Follow [RHSB-2026-022](https://access.redhat.com/security/vulnerabilities/RHSB-2026-022) for a supported OCP update and OLM aggregation configuration. Give trusted GitOps automation explicit ACS API permissions before disabling aggregation. The chart's `docs/prerequisites.md` explains the check and provides namespaced RBAC. This cluster-wide configuration belongs to installation prerequisites; the ACS chart does not silently change it. A resource already marked `Tainted` needs deliberate recovery, not an ordinary resync or automatic deletion of Central data.
 
-### 3. ACS Secured Cluster (`acs-secured-cluster`)
+The passthrough route carries sensor communication. The reencrypt route supplies the browser UI at `central.<localClusterDomain>`. The sensor endpoint defaults to `central-stackrox.<localClusterDomain>:443`. An explicit `securedCluster.centralEndpoint` takes precedence. The OIDC job discovers the actual UI route and verifies Central TLS through the public CA from `central-tls`. Central must trust the Keycloak issuer through ZTVP's certificate integration.
 
-- **Purpose**: Per-cluster enforcement and monitoring
-- **Namespace**: `stackrox` (same as Central on hub cluster)
-- **Components**:
-  - Sensor (communicates with Central)
-  - Admission Controller (policy enforcement)
-  - Collector (DaemonSet for runtime monitoring)
+The administrator input remains `central-admin-htpasswd` with key `password`. The OIDC client input remains `keycloak-acs-client` with key `secret`. ZTVP currently shares the ACS Vault password property with its Keycloak ACS client and ACS user. Separating those credentials requires coordinated updates to the Keycloak values and secret template.
 
-## Route and TLS Configuration
+When rotating the administrator password, update its Vault source and wait for ESO to refresh the input Secret, then commit a new `central.customize.annotations.acs.validatedpatterns.io/password-revision` marker in the ACS values. RHACS 4.11.9 required an explicit Central reconciliation in the lab before the new Secret value changed API authentication. Confirm new-password acceptance and old-password rejection. This may roll operator-managed workloads; the chart no longer patches generated htpasswd data.
 
-ACS Central exposes two OpenShift routes with different TLS termination modes:
+The generic chart's existing-Secret profile also supports rotation by switching `central.adminPassword.secretName` to a separately provisioned Secret, retaining the old Secret until authentication and Application health are verified. That rotation and rollback sequence passed on RHACS 4.11.9. ZTVP's Vault/ESO flow above remains a separate live test; account for its shared Keycloak credential before changing the Vault source.
 
-| Route | TLS Mode | Purpose |
-| --- | --- | --- |
-| `central` | Passthrough | Sensor/SecuredCluster gRPC communication (mTLS) |
-| `central-reencrypt` | Reencrypt | Browser UI access using cluster wildcard certificate |
+Local registration uses a Cluster Registration Secret, or CRS. A new CRS allows one registration and expires after one hour by default. Complete existing TLS enrollment material is retained. The job does not revoke unrelated registrations. If interrupted after Central creates a CRS, a later attempt can generate a separately named, short-lived CRS. Remote clusters need their own registration material through their selected delivery mechanism.
 
-The **passthrough route is required** for sensor communication. Sensors use
-mutual TLS with certificates from the cluster init bundle, and the RHACS
-operator [explicitly states](https://github.com/stackrox/stackrox/blob/master/operator/api/v1alpha1/central_types.go)
-that the reencrypt route *"should not be used for sensor communication"*
-because the router terminates the sensor's TLS session, breaking mTLS
-authentication.
+OIDC reconciliation manages the exact `OIDC` provider and maps `roles=acs-admin` to `Admin`. It records managed state in `acs-oidc-state`, retries partial failures, and updates changed credentials or mappings. Setting `oidc.enabled: false` stops reconciliation and retains the provider. Set `oidc.providerEnabled: false` to disable the provider through continued reconciliation.
 
-The **reencrypt route** is enabled by default (`central.exposure.route.reencrypt.enabled: true`)
-so that browser users see the cluster's wildcard certificate instead of
-Central's self-signed certificate. This works on all platforms:
+All four policies remain scoped to `qtodo` and `qtodo-db`. Runtime policies retain pod-kill enforcement. Missing ingress and egress NetworkPolicy policies remain alerts. Set `policies.items.<resource-name>.spec.disabled: true` to retain and disable a policy. Set `enabled: false` to remove its Kubernetes resource from the desired configuration. Central's Config as Code controller processes the deletion finalizer and must remain available while policies are removed.
 
-- **Cloud (AWS, Azure, GCP)**: wildcard cert is signed by a public CA — no browser warning
-- **BareMetal / vSphere**: wildcard cert uses the cluster ingress CA — trusted
-  if `ztvp-certificates` has injected it via `proxyCA`
+For development, use the cluster-group multi-source mechanism to fetch the chart from a tested Git revision. Supply an override such as the following after the commit is available remotely.
 
-The RHACS operator auto-generates the reencrypt route hostname
-(`central-reencrypt-stackrox.apps.<domain>`). The ConsoleLink and OIDC auth
-provider `uiEndpoint` automatically point to the reencrypt route when enabled.
+```yaml
+clusterGroup:
+  applications:
+    acs:
+      repoURL: https://github.com/validatedpatterns/acs-chart.git
+      chart: null
+      path: .
+      chartVersion: REPLACE_WITH_TESTED_COMMIT
+```
 
-## Deployment Workflow
+The cluster-group renderer uses `chartVersion` for the chart source revision and keeps a separate pattern Git source for values files. Verify both sources in the generated Application. The permanent consumer configuration should use the published package.
 
-### Phase 1: Operator Installation (Managed by Pattern Framework)
+For an existing installation, transfer ownership before applying the new layout.
 
-**When**: During initial pattern deployment  
-**Configuration File**: `values-hub.yaml`
+1. Save Application specifications, Git revisions, CR identities, PVC inventory, enrollment information, and a supported Central backup.
+2. Stage the new configuration and retain the previous source for rollback. Pause automated reconciliation of both the parent and the three ACS child Applications.
+3. Remove the old Applications through a non-cascading Argo CD deletion. Confirm their CRs, Secrets, policies, and PVCs remain present. Disabling automated pruning alone does not prevent Application finalizer deletion.
+4. Sync the new `acs` Application against the preserved resource identities. Verify tracking annotations and resolve stale ownership or shared-resource restrictions.
+5. Confirm Central data, enrollment, policies, and SSO before restoring automation.
 
-### Phase 2: ACS Central Application Creation
+Rollback requires the corresponding ownership transfer back to the old Applications and their preserved source. A Git revert alone does not address deletion finalizers or incompatible operator/database changes.
 
-**When**: After operator is ready  
-**Helm Chart**: `charts/acs-central/`
+After a fresh installation, inspect the Application, workloads, jobs, storage, and policies.
 
-### Phase 3: Resource Deployment (Ordered by Sync Waves)
+```bash
+oc get applications.argoproj.io acs -n vp-gitops
+oc get central,securedcluster,securitypolicy -n stackrox
+oc get deployments,daemonsets,jobs,pvc -n stackrox
+oc get routes -n stackrox
+```
 
-#### **Sync Wave 1: RBAC Setup**
+Confirm successful bootstrap jobs, ready Central/scanners, and a healthy sensor reported by Central. Verify a controlled image scan, Keycloak login with the expected role, accepted policies, and runtime enforcement using disposable test workloads. Include an out-of-scope control namespace. Verify missing ingress and egress NetworkPolicy alerts separately. Repeat synchronization three times and confirm stable enrollment, provider identities, and data.
 
-#### **Sync Wave 5: Secrets Configuration**
+The chart repository contains a read-only `scripts/validate_cluster.py` helper and rendering/API reconciliation tests. Readiness checks complement image scanning, user login, policy enforcement, and cross-cluster enrollment tests. Record chart and pattern commits together with OCP and RHACS versions.
 
-##### Option A: External Secret (Default - Used in Pattern)
-
-**File**: `central-htpasswd-external-secret.yaml`  
-**Purpose**: Fetch admin password from Vault  
-**Creates**: Secret `central-htpasswd` with key `password`  
-**Why**: Central needs this secret before deployment  
-
-##### Option B: Static Secret (Alternative)
-
-**File**: `admin-password-secret.yaml`  
-**Condition**: Only if `useExternalSecret: false`
-
-#### **Sync Wave 6: Password Hash Generation**
-
-**Purpose**: Generate bcrypt htpasswd entry for admin user
-
-**Why Important**:
-
-- Central CR expects `htpasswd` field for authentication
-- Bcrypt generates different hash each time (random salt)
-- Job is idempotent (checks for existing valid entry)
-
-#### **Sync Wave 10: Central CR Deployment**
-
-#### **Sync Wave 12: Cluster Init Bundle Creation**
-
-**Purpose**: Generate cluster init bundle for Secured Cluster authentication  
-**Result**: Secured Cluster components can authenticate to Central
-
-#### **Sync Wave 13: OIDC Authentication Provider Setup**
-
-**Status**: Enabled by default  
-**Condition**: Default `integration.keycloak.enabled: true`  
-**Purpose**: Configure Keycloak authentication  
-**Job**: `create-auth-provider`  
-**Result**: Users can log in via OpenShift OAuth instead of htpasswd  
-
-**What it does**:  
-
-- Waits for ACS Central to be ready (max 30 retries, 10s interval)
-- Creates OIDC auth provider named "OIDC"
-- Configures OIDC settings (Issuer, Client ID, Client Secret, Callback URL)
-- Maps Keycloak user claims to ACS attributes
-
-#### **Sync Wave 15: Secured Cluster Deployment**
-
-## Recommended Cluster Specifications
-
-### For layered-zero-trust pattern + ACS deployment
-
-**Minimum (Development/Testing):**
-
-- Node Size: 3 worker nodes with 8 vCPU / 16Gi RAM each  
-- Total Capacity: ~24 vCPU / 48Gi RAM  
-
-**Production:**
-
-- Node Size: 3-5 worker nodes with 16 vCPU / 32Gi RAM each
-- Total Capacity: ~48-80 vCPU / 96-160Gi RAM
-
-**Resource Breakdown:**
-
-- OpenShift Platform:        ~8-12 CPU / ~15-20Gi
-- Validated Pattern Base:    ~4-6 CPU / ~8-10Gi
-- ACS Central Services:      ~2 CPU / ~8Gi
-- ACS Secured Cluster:       ~1 CPU / ~2Gi
-
-----------------------------------------
-
-- Total Minimum:             ~15-21 CPU / ~33-40Gi
+The former `charts/acs-central`, `charts/acs-policies`, and `charts/acs-secured-cluster` directories have been replaced by the external chart. Retain the pre-migration Git revision and a supported Central backup for rollback; follow the ownership-transfer procedure above when changing an existing installation.

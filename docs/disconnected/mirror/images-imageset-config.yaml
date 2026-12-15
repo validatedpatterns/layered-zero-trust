@@ -24,7 +24,7 @@ mirror:
   # qtodo demo application (Helm chart: qtodo, namespace: qtodo)
   - name: quay.io/validatedpatterns/qtodo:latest
   # UBI Images
-  # Used by init and management Jobs across ztvp-certificates, acs-central,
+  # Used by init and management Jobs across ztvp-certificates, the external acs chart,
   # rh-keycloak, netobserv, supply-chain, and noobaa-mcg charts.
   - name: registry.access.redhat.com/ubi9/ubi:9.7-1764794285
   - name: registry.access.redhat.com/ubi9@sha256:a7241cdcd984bccd84b0b5b18ef8643462ef8ca2a491ae5982dac11e1b497319

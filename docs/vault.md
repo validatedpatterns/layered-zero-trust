@@ -228,8 +228,8 @@ spec:
 | rh-keycloak | `keycloak-users` | `hub/infra/users/keycloak-users` + `hub/infra/acs/acs-central` | Realm user passwords |
 | rh-keycloak | `acs-oidc-client-secret` | `hub/infra/acs/acs-central` | ACS OIDC client secret |
 | rh-keycloak | `rhtpa-oidc-cli-secret` | `hub/infra/rhtpa/rhtpa-oidc-cli` | RHTPA CLI client secret |
-| acs-central | `central-htpasswd` | `hub/infra/acs/acs-central` | ACS admin password |
-| acs-central | `keycloak-acs-client` | `hub/infra/acs/acs-central` | ACS Keycloak client secret |
+| acs | `central-admin-htpasswd` | `hub/infra/acs/acs-central` | ACS admin password |
+| acs | `keycloak-acs-client` | `hub/infra/acs/acs-central` | ACS Keycloak client secret |
 | rhtpa-operator | `rhtpa-db-secret` | `hub/infra/rhtpa/rhtpa-db` | RHTPA DB password |
 | rhtpa-operator | `rhtpa-oidc-cli-secret` | `hub/infra/rhtpa/rhtpa-oidc-cli` | RHTPA CLI secret |
 | supply-chain | `qtodo-registry-auth` | `hub/infra/quay/*` or `hub/infra/registry/*` | Registry credentials |

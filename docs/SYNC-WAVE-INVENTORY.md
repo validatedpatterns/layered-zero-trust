@@ -39,7 +39,7 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | 31 | └ rhtpa-operator | chart | ingress-ca-job (SA, Role, RoleBinding, ConfigMap, Job) |
 | 32 | └ rhtpa-operator | chart | operator-rolebinding (2 bindings) |
 | 32 | └ noobaa-mcg | chart | default-backingstore |
-| 32 | └ acs-central | chart | rbac/* (SA, Role, ClusterRole, bindings) |
+| 32 | └ acs | external chart | bootstrap configuration, ServiceAccount, namespaced RBAC |
 | 32 | └ quay-enterprise | ns | Namespace |
 | 32 | └ trusted-artifact-signer | ns | Namespace |
 | 32 | └ trusted-profile-analyzer | ns | Namespace |
@@ -55,7 +55,7 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | 36 | └ rhtpa-operator | chart | postgresql-serviceaccount, postgresql-external-secret, object-bucket-claim |
 | 36 | └ keycloak | chart | keycloak.yaml (Keycloak CR) |
 | 36 | └ quay-registry | chart | object-bucket-claim |
-| 36 | └ acs-central | chart | admin-password-secret, central-htpasswd-external-secret, keycloak-client-secret-external-secret |
+| 36 | └ acs | external chart | administrator and OIDC ExternalSecrets |
 | 36 | └ qtodo-db | chart | postgresql-external-secret |
 | 36 | └ qtodo | chart | truststore-secret-external-secret, registry-external-secret |
 | 35 | └ qtodo | chart | enable-multi-network-policy RBAC (SA, ClusterRole, ClusterRoleBinding) |
@@ -64,14 +64,13 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | 38+5 | └ qtodo | chart (hook) | registry-seed-image (Sync hook Job -- mirrors upstream image to configured registry) |
 | 37 | qtodo-db | **App** | PostgreSQL for qtodo (before qtodo app) |
 | 37 | └ quay-registry | chart | quay-s3-setup-serviceaccount (5 resources) |
-| 37 | └ acs-central | chart | create-htpasswd-field (Job) |
 | 37 | └ qtodo-db | chart | udn-multi-network-policy (MultiNetworkPolicy: default-deny UDN + allow PostgreSQL from qtodo) |
 | 37 | └ qtodo | chart | udn-multi-network-policy (MultiNetworkPolicy: default-deny UDN + allow egress to PostgreSQL) |
 | 38 | qtodo | **App** | |
 | 38 | └ quay-registry | chart | quay-config-bundle-secret |
 | 39 | └ rhtpa-operator | chart | s3-credentials-secret |
 | 39 | └ quay-registry | chart | quay-s3-credentials-job |
-| 41 | acs-central | **App** | |
+| 41 | acs | **App** | External chart containing Central, SecuredCluster, and policies |
 | 41 | quay-registry | **App** | |
 | 41 | trusted-profile-analyzer | **App** | |
 | 42 | netobserv | **App** | Network Observability (after NooBaa) |
@@ -85,15 +84,14 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | 41 | └ rhtpa-operator | chart | postgresql-statefulset, postgresql-service |
 | 41 | └ keycloak | chart | keycloak-realm-import |
 | 41 | └ quay-registry | chart | quay-registry (QuayRegistry CR) |
-| 41 | └ acs-central | chart | central-cr (Central CR) |
+| 41 | └ acs | external chart | Central CR |
 | 41 | └ qtodo | chart | qtodo-truststore-config |
 | 41 | └ qtodo-db | chart | postgresql-statefulset, postgresql-service |
-| 43 | └ acs-central | chart | create-cluster-init-bundle (Job) |
-| 44 | └ acs-central | chart | create-auth-provider (Job) |
-| 46 | acs-secured-cluster | **App** | |
+| 43 | └ acs | external chart | local CRS registration Job |
+| 44 | └ acs | external chart | OIDC reconciliation Job |
 | 46 | trusted-artifact-signer | **App** | |
-| 46 | └ acs-central | chart | console-link |
-| 46 | └ acs-secured-cluster | chart | secured-cluster-cr |
+| 46 | └ acs | external chart | ConsoleLink |
+| 46 | └ acs | external chart | SecuredCluster CR |
 | 46 | └ rhtas-operator | chart | securesign |
 | 47 | tekton-chains | **App** | Tekton Chains config (RHTAS keyless signing) |
 | 47 | └ tekton-chains | chart | tektonconfig-chains (TektonConfig CR) |
@@ -106,7 +104,7 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | 48+14 | └ supply-chain | chart | pipeline-quay-token Webhook (optional, built-in Quay) |
 | 48+15 | └ supply-chain | chart | qtodo-registry-auth ExternalSecret (reads token from Vault) |
 | 49 | └ rhtpa-operator | chart | spiffe-helper-config |
-| 51 | acs-policies | **App** | After ACS Central + Secured Cluster |
+| 51 | └ acs | external chart | Four SecurityPolicy resources |
 | 51 | └ rhtpa-operator | chart | trusted-profile-analyzer (supporting objects) |
 | 51 | └ qtodo | chart | app-deployment, app-service |
 | 51 | └ supply-chain | chart | workspaces |
@@ -140,14 +138,12 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | qtodo-db | — | 37 | PostgreSQL for qtodo; before qtodo app |
 | qtodo | — | 38 | After Keycloak, Vault, qtodo-db |
 | netobserv | — | 42 | After NooBaa |
-| acs-central | 10 | 41 | — |
+| acs | — | 41 | External chart consolidates the three former ACS Applications |
 | quay-registry | 10 | 41 | Deploy after NooBaa |
 | trusted-profile-analyzer | 10 | 41 | Chart resources (OBC, DB, etc.) |
-| acs-secured-cluster | 15 | 46 | — |
 | trusted-artifact-signer | 15 | 46 | Deploy after dependencies |
 | tekton-chains | — | 47 | After RHTAS, before supply-chain (newly added) |
 | supply-chain | — | 48 | After RHTAS/ACS, before chart templates (newly added) |
-| acs-policies | 20 | 51 | After ACS Central + Secured Cluster |
 
 ## Application-level waves (`values-coco-dev.yaml`)
 
@@ -238,25 +234,17 @@ Charts marked **(external)** have been externalized to standalone repositories m
 | quay-config-cronjob.yaml | — | 43 |
 | console-link.yaml | — | 44 |
 
-### acs-central (`charts/acs-central/templates/`) — App wave: 41
+The external `acs` chart runs at Application wave 41.
 
-| Resource | Old | Current |
-| --- | ---: | ---: |
-| rbac/* (SA, Role, ClusterRole, bindings) | 1 | 32 |
-| admin-password-secret.yaml | 5 | 36 |
-| central-htpasswd-external-secret.yaml | 5 | 36 |
-| keycloak-client-secret-external-secret.yaml | 5 | 36 |
-| create-htpasswd-field.yaml (Job) | 6 | 37 |
-| central-cr.yaml | 10 | 41 |
-| create-cluster-init-bundle.yaml (Job) | 12 | 43 |
-| create-auth-provider.yaml (Job) | 13 | 44 |
-| console-link.yaml | 15 | 46 |
-
-### acs-secured-cluster (`charts/acs-secured-cluster/templates/`) — App wave: 46
-
-| Resource | Old | Current |
-| --- | ---: | ---: |
-| secured-cluster-cr.yaml | 15 | 46 |
+| Resource | Wave |
+| --- | ---: |
+| Bootstrap configuration and namespaced RBAC | 32 |
+| Administrator and OIDC ExternalSecrets | 36 |
+| Central CR | 41 |
+| Local CRS registration Job | 43 |
+| OIDC reconciliation Job | 44 |
+| ConsoleLink and SecuredCluster CR | 46 |
+| SecurityPolicy resources | 51 |
 
 ### rhtas-operator (`charts/rhtas-operator/templates/`) — App wave: 46
 
@@ -341,7 +329,7 @@ Resources without an explicit sync-wave default to wave 0. These include: pipeli
 
 - **"Old"** = value before the +31 offset. **"---"** = no sync-wave existed (defaulted to 0).
 - **"Current"** = value after the +31 offset plus newly added application-level annotations.
-- Template waves are resolved **locally within each app sync**, not globally. A template wave of 32 inside acs-central (app wave 41) does not conflict with a template wave of 32 inside noobaa-mcg (app wave 36); they run independently.
+- Template waves are resolved **locally within each app sync**, not globally. A template wave of 32 inside acs (app wave 41) does not conflict with a template wave of 32 inside noobaa-mcg (app wave 36); they run independently.
 - Sync waves control **Application creation order**, not readiness. A later wave means the Application resource is submitted to the hub later, but the earlier app's pods may not be fully running yet. For hard readiness gates, use Argo CD health checks or resource hooks.
 - **Externalized charts**: Five charts (certmanager, compliance-scanning, keycloak/RHBK, quay-registry, ZTWIM) are maintained in standalone repositories. Their resource-level sync-wave annotations are managed there and pinned via `chartVersion` in `values-hub.yaml`. Application-level sync-waves remain in this repository.
 - **External Secrets Operator**: The ESO webhook must be ready before applications with ExternalSecret resources sync. The `rh-keycloak` chart includes a PreSync hook Job (`wait-for-eso-webhook`) that polls the webhook endpoints until they are available, preventing ExternalSecret creation failures during initial deployment. Argo CD health checks for `ClusterSecretStore` and `Application` resources provide additional sync-wave ordering guarantees.

@@ -57,9 +57,7 @@ def test_pod_status_hub(openshift_dyn_client):
         "open-cluster-management",  # application.argoproj.io/acm
         "vault",  # application.argoproj.io/vault
         "zero-trust-workload-identity-manager",  # application.argoproj.io/zero-trust-workload-identity-manager
-        "stackrox",  # application.argoproj.io/acs-central-services
-        # application.argoproj.io/acs-policies
-        # application.argoproj.io/acs-secured-cluster
+        "stackrox",  # application.argoproj.io/acs
         "cert-manager",  # application.argoproj.io/rh-cert-manager
         "cert-manager-operator",  # application.argoproj.io/rh-cert-manager
         "qtodo",  # application.argoproj.io/qtodo
@@ -72,7 +70,7 @@ def test_pod_status_hub(openshift_dyn_client):
         "openshift-config",  # application.argoproj.io/ztvp-certificates
     ]
 
-    skip_check = ["create-auth-provider"]
+    skip_check = []
     components.assert_pod_status(openshift_dyn_client, projects, skip_check=skip_check)
 
 

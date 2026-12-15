@@ -1,0 +1,120 @@
+# ZTVP integration for the external acs chart. Dynamic hosts are supplied by values-hub.yaml.
+central:
+  name: stackrox-central-services
+  adminPassword:
+    secretName: central-admin-htpasswd
+    externalSecret:
+      enabled: true
+      name: central-htpasswd-external-secret
+      secretStoreRef:
+        name: vault-backend
+        kind: ClusterSecretStore
+      remoteRef:
+        key: hub/infra/acs/acs-central
+        property: admin-password
+      refreshInterval: 15s
+  resources:
+    requests:
+      cpu: 500m
+      memory: 2Gi
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+  db:
+    resources:
+      requests:
+        cpu: 200m
+        memory: 2Gi
+      limits:
+        cpu: 500m
+        memory: 4Gi
+  scanner:
+    scannerComponent: Disabled
+    analyzer:
+      scaling:
+        autoScaling: Enabled
+        replicas: 1
+        minReplicas: 1
+        maxReplicas: 2
+  scannerV4:
+    scannerComponent: Enabled
+    indexer:
+      resources:
+        requests:
+          cpu: 500m
+          memory: 1Gi
+        limits:
+          cpu: 1000m
+          memory: 2Gi
+      scaling:
+        autoScaling: Enabled
+        replicas: 1
+        minReplicas: 1
+        maxReplicas: 2
+    matcher:
+      resources:
+        requests:
+          cpu: 250m
+          memory: 500Mi
+        limits:
+          cpu: 500m
+          memory: 1Gi
+      scaling:
+        replicas: 1
+    db:
+      resources:
+        requests:
+          cpu: 200m
+          memory: 2Gi
+        limits:
+          cpu: 500m
+          memory: 4Gi
+securedCluster:
+  enabled: true
+  name: stackrox-secured-cluster-services
+  registration:
+    mode: create
+  sensor:
+    resources:
+      requests:
+        cpu: 500m
+        memory: 500Mi
+      limits:
+        cpu: 1000m
+        memory: 1Gi
+  perNode:
+    collector:
+      collection: EBPF
+      imageFlavor: Regular
+policies:
+  enabled: true
+  defaults:
+    scope:
+    - label: {}
+      namespace: qtodo
+    - label: {}
+      namespace: qtodo-db
+oidc:
+  enabled: true
+  issuer: ''
+  clientId: acs-central
+  clientSecret:
+    secretName: keycloak-acs-client
+    secretKey: secret
+    externalSecret:
+      enabled: true
+      name: keycloak-acs-client
+      secretStoreRef:
+        name: vault-backend
+        kind: ClusterSecretStore
+      remoteRef:
+        key: secret/data/hub/infra/acs/acs-central
+        property: admin-password
+      refreshInterval: 15s
+  roleMappings:
+  - key: roles
+    value: acs-admin
+    roleName: Admin
+consoleLink:
+  enabled: true
+  name: acs-console
