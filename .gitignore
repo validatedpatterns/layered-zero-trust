@@ -24,3 +24,13 @@ __pycache__/
 .cursor/
 .vscode/
 .venv/
+
+# AI coding-agent local state
+# (committed config under .claude/, .opencode/, .pi/ — e.g. skills,
+#  commands, prompts — stays tracked; only tool state is ignored)
+.claude/settings.local.json
+.claude/plans/
+.opencode/state/
+.opencode/plans/
+.pi/state/
+.pi/sessions/
