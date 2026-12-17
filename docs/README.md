@@ -15,6 +15,7 @@ This directory contains the engineering documentation for the Layered Zero Trust
 | --- | --- |
 | [Development](DEVELOPMENT.md) | Supported OCP versions, development workflow, credential access, and testing practices |
 | [Support Matrix](support-matrix.md) | Validated combinations of OCP and pattern component versions |
+| [Support policy](../SUPPORT.md) | Assistance for core and optional capabilities, product support boundaries, response expectations, and security reporting |
 | [Sync-Wave Inventory](SYNC-WAVE-INVENTORY.md) | Argo CD sync-wave assignments for all pattern components |
 
 ## Component Guides

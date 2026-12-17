@@ -260,6 +260,12 @@ The pattern supports importating pre-existing Openshift clusters into the Hub cl
 
 5. Deploy the pattern.
 
+## Support
+
+See the [ZTVP support policy](SUPPORT.md) for help with core and optional components,
+product support boundaries, validation coverage, issue reporting, and security contacts.
+The [support matrix](docs/support-matrix.md) lists validated component versions.
+
 ## Development
 
 Interested in developing capabilities for this pattern or performing tests against it? Head over to our [Developer Documentation](./docs/DEVELOPMENT.md).

@@ -259,6 +259,28 @@ To build and certify the application, we will use _Red Hat OpenShift Pipelines_.
 
 ZTVP creates a `Pipeline` in our cluster called **qtodo-supply-chain** that orchestrates the various tasks necessary to build the application from its source code, generate a container image, and publish the resulting image to the defined OCI registry. Within the pipeline, an SBOM containing the build's contents will be generated, binaries and the build attestation will be signed, and the validity of those signatures will be verified.
 
+### SBOM generation and demonstration tooling
+
+The optional secure supply-chain demonstration uses [Syft](https://github.com/anchore/syft)
+to inventory packages in the built qtodo container image and produce an SPDX JSON
+software bill of materials (SBOM). Syft runs in the `qtodo-generate-sbom` pipeline
+task after the image build. It is not a core ZTVP service or a prerequisite for
+the default pattern deployment.
+
+The generated `qtodo-sbom.json` serves two purposes:
+
+* The `qtodo-sbom-attestation` task signs and attaches the SBOM to the image through RHTAS.
+* The `qtodo-upload-sbom` task uploads the SBOM to RHTPA when that integration is enabled.
+
+Syft creates the package inventory. RHTPA consumes that inventory for dependency
+and vulnerability analysis. Removing Syft without providing another SBOM generator
+removes the input for these demonstration tasks.
+
+The `tasks.images.syft` value in the [supply-chain chart](../charts/supply-chain/values.yaml)
+selects the image. The current reference uses the `rh-syft-tech-preview` namespace.
+Demonstration test results and vendor support status are separate considerations;
+see the [ZTVP support policy](../SUPPORT.md#product-and-demonstration-dependencies).
+
 ### How to run the pipeline
 
 Once the supply-chain application has synced in Argo CD, start the pipeline using one of the methods below.
