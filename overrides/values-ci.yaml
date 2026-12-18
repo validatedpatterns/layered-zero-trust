@@ -165,8 +165,5 @@ clusterGroup:
       extraValueFiles:
         - '/overrides/values-ci.yaml'
     acs-central:
-      overrides:
-        - name: integration.quay.enabled
-          value: "true"
-        - name: integration.quay.url
-          value: "quay-quay-enterprise.apps.{{ .Values.global.domain }}"
+      # Use chart defaults for ACS parameters in CI.
+      overrides: []

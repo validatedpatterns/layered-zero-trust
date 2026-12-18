@@ -142,14 +142,6 @@ scanner:
 
 # Integration with other pattern components
 integration:
-  # Quay registry integration
-  quay:
-    enabled: false
-    url: ""
-    robotAccountToken:
-      secretName: quay-integration
-      secretKey: token
-
   # Vault integration for secrets
   vault:
     enabled: true
