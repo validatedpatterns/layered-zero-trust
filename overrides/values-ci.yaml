@@ -164,9 +164,3 @@ clusterGroup:
           value: "true"
       extraValueFiles:
         - '/overrides/values-ci.yaml'
-    acs-central:
-      overrides:
-        - name: integration.quay.enabled
-          value: "true"
-        - name: integration.quay.url
-          value: "quay-quay-enterprise.apps.{{ .Values.global.domain }}"

@@ -11,3 +11,75 @@ main:
   multiSourceConfig:
     enabled: true
     clusterGroupChartVersion: "0.9.*"
+  gitops:
+    # Single-ArgoCD mode is configured by the patterns operator during bootstrap.
+    customHealthChecks: |
+      - group: platform.stackrox.io
+        kind: Central
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for RHACS reconciliation"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          if obj.status.observedGeneration ~= nil and obj.metadata.generation ~= nil and
+             obj.status.observedGeneration < obj.metadata.generation then return hs end
+          local deployed = false
+          local available = false
+          local progressing = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if condition.status == "True" then
+              if condition.type == "Tainted" or condition.type == "Irreconcilable" or
+                 condition.type == "ReleaseFailed" then
+                return {status = "Degraded", message = condition.message or condition.type}
+              end
+              if condition.type == "Deployed" then deployed = true end
+              if condition.type == "Available" then available = true end
+              if condition.type == "Progressing" then progressing = true end
+            end
+          end
+          if deployed and available and not progressing then
+            return {status = "Healthy", message = "RHACS operand is deployed and available"}
+          end
+          return hs
+      - group: platform.stackrox.io
+        kind: SecuredCluster
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for RHACS reconciliation"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          if obj.status.observedGeneration ~= nil and obj.metadata.generation ~= nil and
+             obj.status.observedGeneration < obj.metadata.generation then return hs end
+          local deployed = false
+          local available = false
+          local progressing = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if condition.status == "True" then
+              if condition.type == "Tainted" or condition.type == "Irreconcilable" or
+                 condition.type == "ReleaseFailed" then
+                return {status = "Degraded", message = condition.message or condition.type}
+              end
+              if condition.type == "Deployed" then deployed = true end
+              if condition.type == "Available" then available = true end
+              if condition.type == "Progressing" then progressing = true end
+            end
+          end
+          if deployed and available and not progressing then
+            return {status = "Healthy", message = "RHACS operand is deployed and available"}
+          end
+          return hs
+      - group: config.stackrox.io
+        kind: SecurityPolicy
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for policy acceptance by Central"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          local accepted = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if (condition.type == "PolicyValidated" or condition.type == "AcceptedByCentral") and
+               condition.status == "False" then
+              return {status = "Degraded", message = condition.message or condition.type}
+            end
+            if condition.type == "AcceptedByCentral" and condition.status == "True" then
+              accepted = true
+            end
+          end
+          if accepted and obj.status.policyId ~= nil and obj.status.policyId ~= "" then
+            return {status = "Healthy", message = "Policy accepted by Central"}
+          end
+          return hs

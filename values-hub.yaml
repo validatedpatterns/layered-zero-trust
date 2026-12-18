@@ -136,8 +136,9 @@ clusterGroup:
     # Secure Supply Chain: Uncomment to enable OpenShift Pipelines
     # openshift-pipelines
     #
-    # Red Hat Advanced Cluster Security (RHACS/StackRox) - Uncomment to enable
+    # ACS is enabled by default; see docs/acs-deployment.md to omit all three ACS entries.
     stackrox:
+      disabled: false
       operatorGroup: true
       labels:
         openshift.io/cluster-monitoring: "true"
@@ -182,8 +183,9 @@ clusterGroup:
         nodeSelector:
           node-role.kubernetes.io/worker: ""
     #
-    # ACS Operator Subscription (Uncomment to enable)
+    # ACS Operator Subscription
     rhacs-operator:
+      disabled: false
       name: rhacs-operator
       namespace: openshift-operators
       channel: stable
@@ -676,37 +678,24 @@ clusterGroup:
     #    # - name: git.sslCABundle.enabled
     #    #   value: "true"
     #
-    # ACS Central Services
-    acs-central:
-      name: acs-central-services
+    # ACS Central, secured cluster, and policies share one external chart.
+    acs:
+      disabled: false
+      name: acs
       namespace: stackrox
       argoProject: hub
-      path: charts/acs-central
+      repoURL: https://charts.validatedpatterns.io
+      chart: acs
+      chartVersion: 0.1.0
+      extraValueFiles:
+        - /overrides/values-acs.yaml
       overrides:
-    # Uncomment and set if you need a specific StorageClass:
-    #    - name: central.persistence.storageClass
-    #      value: gp3-csi # Example for AWS
-        - name: central.exposure.route.enabled
-          value: "true"
+        - name: securedCluster.clusterName
+          value: hub
         - name: central.exposure.route.reencrypt.host
           value: "central.{{ $.Values.global.localClusterDomain }}"
-        - name: integration.keycloak.enabled
-          value: "true"
-        - name: integration.keycloak.realm
-          value: "ztvp"
-        - name: integration.keycloak.clientId
-          value: "acs-central"
-        # Must match acs-secured-cluster clusterName (CRS registration name)
-        - name: clusterName
-          value: hub
-    # ACS to scan images stored in Quay (Uncomment to enable)
-    #    - name: integration.quay.enabled
-    #      value: "true"
-    #    - name: integration.quay.url
-    #      value: "quay-quay-enterprise.apps.{{ .Values.global.domain }}"
-      extraValueFiles:
-        - /values-global.yaml
-        - /values-{{ .Values.global.pattern }}-hub.yaml
+        - name: oidc.issuer
+          value: "https://keycloak.{{ $.Values.global.localClusterDomain }}/realms/ztvp"
       ignoreDifferences:
         - group: platform.stackrox.io
           kind: Central
@@ -714,31 +703,77 @@ clusterGroup:
             - /spec/scanner/scannerComponent
       annotations:
         argocd.argoproj.io/sync-wave: "41"
-
-    # ACS Secured Cluster
-    acs-secured-cluster:
-      name: acs-secured-cluster
-      namespace: stackrox
-      argoProject: hub
-      path: charts/acs-secured-cluster
-      overrides:
-        - name: clusterName
-          value: hub
-      extraValueFiles:
-        - /values-global.yaml
-        - /values-{{ .Values.global.pattern }}-hub.yaml
-      annotations:
-        argocd.argoproj.io/sync-wave: "46"
-    # ACS Policies
-    acs-policies:
-      name: acs-policies
-      namespace: stackrox
-      argoProject: hub
-      path: charts/acs-policies
-      annotations:
-        argocd.argoproj.io/sync-wave: "51"
   argoCD:
     resourceHealthChecks:
+      - group: platform.stackrox.io
+        kind: Central
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for RHACS reconciliation"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          if obj.status.observedGeneration ~= nil and obj.metadata.generation ~= nil and
+             obj.status.observedGeneration < obj.metadata.generation then return hs end
+          local deployed = false
+          local available = false
+          local progressing = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if condition.status == "True" then
+              if condition.type == "Tainted" or condition.type == "Irreconcilable" or
+                 condition.type == "ReleaseFailed" then
+                return {status = "Degraded", message = condition.message or condition.type}
+              end
+              if condition.type == "Deployed" then deployed = true end
+              if condition.type == "Available" then available = true end
+              if condition.type == "Progressing" then progressing = true end
+            end
+          end
+          if deployed and available and not progressing then
+            return {status = "Healthy", message = "RHACS operand is deployed and available"}
+          end
+          return hs
+      - group: platform.stackrox.io
+        kind: SecuredCluster
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for RHACS reconciliation"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          if obj.status.observedGeneration ~= nil and obj.metadata.generation ~= nil and
+             obj.status.observedGeneration < obj.metadata.generation then return hs end
+          local deployed = false
+          local available = false
+          local progressing = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if condition.status == "True" then
+              if condition.type == "Tainted" or condition.type == "Irreconcilable" or
+                 condition.type == "ReleaseFailed" then
+                return {status = "Degraded", message = condition.message or condition.type}
+              end
+              if condition.type == "Deployed" then deployed = true end
+              if condition.type == "Available" then available = true end
+              if condition.type == "Progressing" then progressing = true end
+            end
+          end
+          if deployed and available and not progressing then
+            return {status = "Healthy", message = "RHACS operand is deployed and available"}
+          end
+          return hs
+      - group: config.stackrox.io
+        kind: SecurityPolicy
+        check: |
+          local hs = {status = "Progressing", message = "Waiting for policy acceptance by Central"}
+          if obj.status == nil or obj.status.conditions == nil then return hs end
+          local accepted = false
+          for _, condition in ipairs(obj.status.conditions) do
+            if (condition.type == "PolicyValidated" or condition.type == "AcceptedByCentral") and
+               condition.status == "False" then
+              return {status = "Degraded", message = condition.message or condition.type}
+            end
+            if condition.type == "AcceptedByCentral" and condition.status == "True" then
+              accepted = true
+            end
+          end
+          if accepted and obj.status.policyId ~= nil and obj.status.policyId ~= "" then
+            return {status = "Healthy", message = "Policy accepted by Central"}
+          end
+          return hs
       - check: |
           local hs = {}
           if obj.status ~= nil and obj.status.phase ~= nil then
