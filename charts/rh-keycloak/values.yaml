@@ -10,6 +10,7 @@ cleanup:
 
 # qtodo OIDC client configuration for the Keycloak realm
 qtodo:
+  enabled: true
   namespace: qtodo
   serviceAccount: qtodo
   oidc:
