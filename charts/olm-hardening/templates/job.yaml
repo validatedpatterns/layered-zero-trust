@@ -1,0 +1,11 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: olm-hardening
+  namespace: {{ .Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/sync-wave: "1"
+    # Allow Argo CD to replace the immutable Job when its template changes.
+    argocd.argoproj.io/sync-options: Force=true,Replace=true
+spec:
+  {{- include "olm-hardening.jobSpec" . | nindent 2 }}
