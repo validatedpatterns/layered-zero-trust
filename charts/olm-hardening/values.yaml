@@ -1,0 +1,11 @@
+image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
+imagePullPolicy: IfNotPresent
+activeDeadlineSeconds: 300
+# Recheck compatibility every 15 minutes by default.
+schedule: "*/15 * * * *"
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
