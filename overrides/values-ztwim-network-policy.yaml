@@ -45,7 +45,7 @@ networkPolicy:
     enabled: true
     ingress:
       # HTTPS — from OCP router (reencrypt route for JWKS/OIDC discovery)
-      # Consumed by Vault (JWT auth) and Keycloak (SPIFFE IdP) via external route
+      # Consumed by Keycloak (SPIFFE IdP) via external route
       - ports:
         - protocol: TCP
           port: 8443
@@ -53,6 +53,19 @@ networkPolicy:
         - namespaceSelector:
             matchLabels:
               policy-group.network.openshift.io/ingress: ""
+      # In-cluster consumers of the OIDC discovery endpoint:
+      # Vault (JWT auth backend, see overrides/values-vault-jwt.yaml) and the
+      # imperative unsealvault config job, which curls the internal service URL
+      - ports:
+        - protocol: TCP
+          port: 8443
+        from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: vault
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: imperative
     egress:
       # DNS resolution via CoreDNS
       - ports:

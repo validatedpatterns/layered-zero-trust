@@ -257,7 +257,7 @@ When enabled (default via `values-ztwim-network-policy.yaml`):
 | Component | Ingress | Egress |
 | --- | --- | --- |
 | SPIRE Server | gRPC (8081) from agents, federation (8443) from router, webhook (9443) from K8s API, metrics (9402) | DNS (5353), K8s API (6443) |
-| OIDC Discovery Provider | HTTPS (8443) from router | DNS (5353) |
+| OIDC Discovery Provider | HTTPS (8443) from router and from the vault and imperative namespaces | DNS (5353) |
 | CSI Driver | — | DNS (5353) |
 | Operator | Metrics (8443) | DNS (5353), K8s API (6443) |
 
