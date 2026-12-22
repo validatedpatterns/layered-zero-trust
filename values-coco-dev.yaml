@@ -132,22 +132,15 @@ clusterGroup:
       source: redhat-operators
       channel: stable
       installPlanApproval: Manual
-      csv: sandboxed-containers-operator.v1.11.1
+      csv: sandboxed-containers-operator.v1.14.1
     trustee:
       name: trustee-operator
       namespace: trustee-operator-system
       source: redhat-operators
       channel: stable
       installPlanApproval: Manual
-      csv: trustee-operator.v1.0.0
+      csv: trustee-operator.v1.3.0
       config:
-        env:
-          - name: KBS_IMAGE_NAME
-            # trustee-operator v1.0.0 ships a KBS image that only validates
-            # AMD Milan VCEK certificates. This image includes the fix for
-            # Genoa (DCasv6). Remove once a new operator release ships the fix.
-            # See: https://github.com/confidential-containers/trustee/pull/1184
-            value: "quay.io/confidential-containers/trustee:v1.0.0-genoa-fix"
         resources:
           limits:
             cpu: 500m
