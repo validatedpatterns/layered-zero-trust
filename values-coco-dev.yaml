@@ -85,11 +85,14 @@ clusterGroup:
     # CoCo namespaces
     openshift-sandboxed-containers-operator:
     trustee-operator-system:
+    # Created by default on OCP <= 4.20 but not on 4.21
+    hello-openshift:
+    kbs-access:
   subscriptions:
     acm:
       name: advanced-cluster-management
       namespace: open-cluster-management
-      channel: release-2.14
+      channel: release-2.16
       catalogSource: redhat-operators
     eso:
       name: openshift-external-secrets-operator
@@ -101,7 +104,7 @@ clusterGroup:
       name: openshift-cert-manager-operator
       namespace: cert-manager-operator
       channel: stable-v1
-      catalogSource: redhat-marketplace
+      catalogSource: redhat-operators
     # COMMENTED OUT for coco-dev: Keycloak operator not needed
     # rhbk:
     #   name: rhbk-operator
@@ -112,7 +115,7 @@ clusterGroup:
       name: openshift-zero-trust-workload-identity-manager
       namespace: zero-trust-workload-identity-manager
       channel: stable-v1
-      catalogSource: redhat-marketplace
+      catalogSource: redhat-operators
       config:
         env:
           - name: CREATE_ONLY_MODE
@@ -121,7 +124,7 @@ clusterGroup:
       name: compliance-operator
       namespace: openshift-compliance
       channel: stable
-      catalogSource: redhat-marketplace
+      catalogSource: redhat-operators
       config:
         nodeSelector:
           node-role.kubernetes.io/worker: ""
