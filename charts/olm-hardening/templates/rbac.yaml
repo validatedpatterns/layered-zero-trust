@@ -17,6 +17,15 @@ rules:
     resources: [olmconfigs]
     resourceNames: [cluster]
     verbs: [get, patch]
+  # Read-only access for the convergence verification: CSVs provide the
+  # list of operator-owned CRDs and ClusterRoles expose the aggregation
+  # labels that OLM must strip.
+  - apiGroups: [operators.coreos.com]
+    resources: [clusterserviceversions]
+    verbs: [get, list]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [clusterroles]
+    verbs: [get, list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding

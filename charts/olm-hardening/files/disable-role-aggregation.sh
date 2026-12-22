@@ -1,6 +1,116 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+owned_crds() {
+  # One "name|version|kind" line per CRD owned by an installed OLMv0
+  # operator. Empty output means there is nothing to verify yet.
+  oc get csv -A -l '!olm.copiedFrom' -o jsonpath=\
+'{range .items[*]}{range .spec.customresourcedefinitions.owned[*]}{.name}{"|"}{.version}{"|"}{.kind}{"\n"}{end}{end}'
+}
+
+enable_api_exceptions() {
+  # CRDs listed in enableAPIs keep their aggregation on purpose and are
+  # exempt from verification.
+  oc get olmconfig cluster -o jsonpath=\
+'{range .spec.features.roleAggregation.enableAPIs[*]}{.group}{"|"}{.kind}{"\n"}{end}'
+}
+
+is_write() {
+  [[ "$1" == *'"create"'* || "$1" == *'"update"'* || "$1" == *'"patch"'* ||
+     "$1" == *'"delete"'* || "$1" == *'"deletecollection"'* || "$1" == *'"*"'* ]]
+}
+
+collect_pending() {
+  # OLM generates <crd>-<version>-(edit|admin) roles for every owned CRD.
+  # Roles created after the patch never receive the aggregation labels,
+  # so only roles that already exist and are still labeled are pending.
+  local exceptions crds crdname crdversion crdkind crdgroup
+  exceptions=$(enable_api_exceptions)
+  crds=$(owned_crds)
+  while IFS='|' read -r crdname crdversion crdkind; do
+    [[ -n "$crdname" ]] || continue
+    crdgroup=${crdname#*.}
+    if [[ -n "$exceptions" ]] && grep -Fxq "$crdgroup|$crdkind" <<< "$exceptions"; then
+      continue
+    fi
+    for suffix in edit admin; do
+      local role="$crdname-$crdversion-$suffix"
+      local labels
+      labels=$(oc get clusterrole "$role" --ignore-not-found -o jsonpath='{.metadata.labels}')
+      [[ -n "$labels" ]] || continue
+      if [[ "$labels" == *'"rbac.authorization.k8s.io/aggregate-to-edit":"true"'* ||
+            "$labels" == *'"rbac.authorization.k8s.io/aggregate-to-admin":"true"'* ]]; then
+        echo "$role"
+      fi
+    done
+  done <<< "$crds"
+}
+
+report_residual() {
+  # Informational only. Operator-provided ClusterRoles with aggregation
+  # labels baked into their CSV RBAC are outside the reach of the
+  # OLMConfig patch and converge only when the affected operator ships
+  # a fix (see the operator-specific RHSB-2026-022 advisories). Read-only
+  # discovery permissions that OLM intentionally keeps aggregated are
+  # never reported here because only write verbs are matched.
+  local labeled name rules groups resources verbs
+  local crds crdname crdgroup crdplural
+  labeled=$({
+    oc get clusterrole -l 'rbac.authorization.k8s.io/aggregate-to-edit=true' -o name
+    oc get clusterrole -l 'rbac.authorization.k8s.io/aggregate-to-admin=true' -o name
+  } | sort -u)
+  [[ -n "$labeled" ]] || return 0
+  crds=$(owned_crds)
+  [[ -n "$crds" ]] || return 0
+  while read -r name; do
+    name=${name##*/}
+    [[ -n "$name" ]] || continue
+    # The default roles carry their own aggregation labels and merely
+    # hold the aggregated result, they are not a source of exposure.
+    [[ "$name" == edit || "$name" == admin || "$name" == view ]] && continue
+    rules=$(oc get clusterrole "$name" -o jsonpath=\
+'{range .rules[*]}{.apiGroups}{"|"}{.resources}{"|"}{.verbs}{"\n"}{end}')
+    while IFS='|' read -r groups resources verbs; do
+      is_write "$verbs" || continue
+      while IFS='|' read -r crdname _crdversion _crdkind; do
+        [[ -n "$crdname" ]] || continue
+        crdgroup=${crdname#*.}
+        crdplural=${crdname%%.*}
+        if [[ ( "$groups" == *"\"$crdgroup\""* || "$groups" == *'"*"'* ) &&
+              ( "$resources" == *"\"$crdplural\""* || "$resources" == *'"*"'* ) ]]; then
+          echo "INFO: residual aggregated write access: ClusterRole/$name still grants write on $crdplural.$crdgroup through the default admin/edit roles (operator-provided RBAC, unaffected by the OLMConfig patch)"
+          break
+        fi
+      done <<< "$crds"
+    done <<< "$rules"
+  done <<< "$labeled"
+}
+
+verify_role_aggregation() {
+  # Poll until OLM has stripped the aggregation labels from the roles it
+  # generated for installed operators' CRDs. Fails closed after a bounded
+  # timeout, reporting the roles that did not converge.
+  local timeout=${VERIFY_TIMEOUT_SECONDS:-240}
+  local waited=0 pending
+  while :; do
+    pending=$(collect_pending)
+    if [[ -z "$pending" ]]; then
+      break
+    fi
+    if (( waited >= timeout )); then
+      echo "OLM-generated roles still carry aggregation labels after ${timeout}s:" >&2
+      echo "$pending" >&2
+      echo "Review operator reconciliation and the OLMConfig enableAPIs exceptions, then retry." >&2
+      exit 1
+    fi
+    echo "Waiting for OLM to strip aggregation labels (${waited}/${timeout}s):"
+    echo "$pending"
+    sleep 5
+    waited=$((waited + 5))
+  done
+  report_residual
+}
+
 # Do not use the desired release or Validated Patterns' major.minor value.
 # The newest completed update is first in the filtered CVO history.
 versions=$(oc get clusterversion version \
@@ -47,4 +157,6 @@ if [[ "$disabled" != true ]]; then
   oc patch olmconfig cluster --type=merge \
     -p '{"spec":{"features":{"roleAggregation":{"disable":true}}}}'
 fi
-echo "OLMv0 role aggregation is disabled in OLMConfig/cluster."
+
+verify_role_aggregation
+echo "OLMv0 role aggregation is disabled in OLMConfig/cluster and verified."

@@ -1,6 +1,10 @@
 image: registry.redhat.io/openshift4/ose-cli-rhel9:latest
 imagePullPolicy: IfNotPresent
 activeDeadlineSeconds: 300
+# Bounded wait for OLM to strip aggregation labels from the roles it
+# generated for installed operators' CRDs. Keep it below
+# activeDeadlineSeconds.
+verifyTimeoutSeconds: 240
 # Recheck compatibility every 15 minutes by default.
 schedule: "*/15 * * * *"
 resources:

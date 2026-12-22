@@ -23,4 +23,7 @@ template:
         args:
           - |
             {{- .Files.Get "files/disable-role-aggregation.sh" | nindent 12 }}
+        env:
+          - name: VERIFY_TIMEOUT_SECONDS
+            value: {{ .Values.verifyTimeoutSeconds | quote }}
 {{- end -}}
