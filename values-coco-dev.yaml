@@ -343,7 +343,7 @@ clusterGroup:
       namespace: trustee-operator-system
       argoProject: hub
       chart: trustee
-      chartVersion: 0.2.*
+      chartVersion: 0.11.*
       extraValueFiles:
         - /overrides/values-trustee.yaml
     sandbox:
@@ -369,12 +369,12 @@ clusterGroup:
       namespace: openshift-sandboxed-containers-operator
       argoProject: hub
       chart: sandboxed-policies
-      chartVersion: 0.1.*
+      chartVersion: 0.4.*
       overrides:
-        - name: global.coco.azure.defaultVMFlavour
-          value: Standard_DC2as_v5
-        - name: global.coco.azure.VMFlavours
-          value: "Standard_DC2as_v5,Standard_DC4as_v5,Standard_DC8as_v5,Standard_DC16as_v5"
+        # hello-coco runs in the ZTWIM namespace and pulls images with the
+        # namespace pull secret (peer-pod CVMs do not use KBS credential URIs)
+        - name: global.coco.pullSecretNamespaces
+          value: "{hello-openshift,kbs-access,zero-trust-workload-identity-manager}"
         - name: global.coco.azure.tags
           value: "owner=bleal@redhat.com"
         - name: global.coco.azure.rootVolumeSize
