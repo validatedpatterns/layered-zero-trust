@@ -1,0 +1,5 @@
+apiVersion: v2
+name: olm-hardening
+description: Disable OLMv0 role aggregation on compatible OpenShift releases (RHSB-2026-022)
+type: application
+version: 0.1.0

@@ -261,6 +261,14 @@ clusterGroup:
   #   - '/overrides/values-{{ $.Values.global.hubClusterDomain }}.yaml'
   #   - '/overrides/values-{{ $.Values.global.localClusterDomain }}.yaml'
   applications:
+    # RHSB-2026-022: the job checks the completed OCP release before touching OLMConfig.
+    olm-hardening:
+      name: olm-hardening
+      namespace: openshift-operators
+      argoProject: hub
+      path: charts/olm-hardening
+      annotations:
+        argocd.argoproj.io/sync-wave: "1"
     ztvp-certificates:
       name: ztvp-certificates
       namespace: openshift-config

@@ -11,6 +11,7 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | Wave | Component | Scope | What |
 | ---: | --- | --- | --- |
 | 1 | compliance-scanning | **App** | Argo CD Application created on hub |
+| 1 | olm-hardening | **App** | Disables OLMv0 role aggregation on compatible releases, verifies convergence, and reports residual exposure |
 | 5 | acm | **App** | |
 | 5 | rh-cert-manager | **App** | |
 | 10 | acm-managed-clusters | **App** | |
@@ -118,6 +119,7 @@ Every sync-wave in the repository, in order. **App** = hub-level Argo CD Applica
 | Application | Old | Current | Comment |
 | --- | ---: | ---: | --- |
 | compliance-scanning | -30 | 1 | Earliest app |
+| olm-hardening | — | 1 | Applies RHSB-2026-022 on compatible releases |
 | rh-cert-manager | — | 5 | Infrastructure, early (newly added) |
 | acm | — | 5 | Infrastructure, early (newly added) |
 | acm-managed-clusters | — | 10 | After ACM (newly added) |
