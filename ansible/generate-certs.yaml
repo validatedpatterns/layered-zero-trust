@@ -100,3 +100,28 @@
       ansible.builtin.file:
         path: "{{ cert_dir }}"
         state: absent
+
+    # The KBS secret-converter runs once per pod start; roll the deployment
+    # when the credentials change so new resources are served.
+    - name: Read agent certificate secrets
+      kubernetes.core.k8s_info:
+        kind: Secret
+        namespace: "{{ trustee_namespace }}"
+        name: "spire-cert-{{ item.name }}"
+      loop: "{{ workloads }}"
+      register: cert_secrets
+
+    - name: Roll the KBS when credentials change
+      kubernetes.core.k8s:
+        state: patched
+        api_version: apps/v1
+        kind: Deployment
+        namespace: "{{ trustee_namespace }}"
+        name: trustee-deployment
+        definition:
+          spec:
+            template:
+              metadata:
+                annotations:
+                  spire-credentials-hash: "{{ cert_secrets.results | map(attribute='resources.0.data') | list | to_json | hash('sha256') }}"
+      when: cert_secrets.results | selectattr('resources', 'eq', []) | list | length == 0

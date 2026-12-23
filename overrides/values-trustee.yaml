@@ -19,9 +19,9 @@ kbs:
   secretResources:
     - name: "passphrase"
       key: "secret/data/hub/passphrase"
-  # SPIRE x509pop certificates per workload type
-  # Created by the generate-certs imperative job directly as K8s Secrets
-  # in trustee-operator-system (not managed by Vault/ESO)
-  extraSecrets:
-    - spire-cert-qtodo
-    - spire-key-qtodo
+    # SPIRE x509pop certificates, mirrored to Vault by the generate-certs
+    # imperative job (PushSecret) and served to peer pods after TEE attestation
+    - name: "spire-cert-qtodo"
+      key: "pushsecrets/spire-cert-qtodo"
+    - name: "spire-key-qtodo"
+      key: "pushsecrets/spire-key-qtodo"
